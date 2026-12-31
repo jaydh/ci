@@ -1,0 +1,10 @@
+version: 2
+updates:
+  # This repo's own workflow and the actions its composite actions call.
+  - package-ecosystem: github-actions
+    directories: ["/", "/setup-buildx", "/harbor-login", "/buildkit-image", "/workflow-lint"]
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

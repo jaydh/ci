@@ -1,0 +1,23 @@
+name: harbor-login
+description: >-
+  Log in to a registry by writing a fresh DOCKER_CONFIG for the rest of the job.
+  Credentials come in as inputs (pass secrets), never pasted into script text.
+inputs:
+  registry:
+    description: Registry host, e.g. vars.HARBOR_HOST
+    required: true
+  username:
+    description: Registry user
+    required: true
+  password:
+    description: Registry password or token
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        REGISTRY: ${{ inputs.registry }}
+        REG_USER: ${{ inputs.username }}
+        REG_PASSWORD: ${{ inputs.password }}
+      run: '"$GITHUB_ACTION_PATH/../scripts/harbor-login.sh"'

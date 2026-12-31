@@ -1,0 +1,19 @@
+name: setup-buildx
+description: >-
+  Install the docker CLI and buildx if missing, and use the homelab's remote
+  rootless BuildKit as the builder. No Docker daemon or privileged mode needed.
+inputs:
+  buildkit-host:
+    description: BuildKit address
+    default: tcp://buildkitd.buildkit.svc.cluster.local:1234
+  name:
+    description: buildx builder name
+    default: ci
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        BUILDKIT_HOST: ${{ inputs.buildkit-host }}
+        BUILDER_NAME: ${{ inputs.name }}
+      run: '"$GITHUB_ACTION_PATH/../scripts/setup-buildx.sh"'

@@ -1,0 +1,90 @@
+name: buildkit-image
+description: >-
+  Build an image on the homelab's remote BuildKit and push it to Harbor:
+  login, builder setup and `docker buildx build` in one step, with the same
+  defaults everywhere (--provenance=false, linux/amd64).
+inputs:
+  registry:
+    description: Registry host, e.g. vars.HARBOR_HOST
+    required: true
+  username:
+    description: Registry user (secret)
+    required: true
+  password:
+    description: Registry password or token (secret)
+    required: true
+  image:
+    description: Repository path in the registry, e.g. library/foo
+    required: true
+  tags:
+    description: Tags, one per line or space separated; the first is the one skip-if-exists checks
+    required: true
+  context:
+    description: Build context
+    default: .
+  file:
+    description: Dockerfile path (default <context>/Dockerfile)
+    default: ""
+  target:
+    description: Build stage
+    default: ""
+  platforms:
+    description: Target platforms
+    default: linux/amd64
+  build-args:
+    description: KEY=VALUE per line
+    default: ""
+  pull:
+    description: Always pull base images (true/false)
+    default: "false"
+  push:
+    description: Push the tags (true/false); ignored when output is set
+    default: "true"
+  output:
+    description: buildx --output instead of pushing, e.g. type=cacheonly
+    default: ""
+  skip-if-exists:
+    description: Don't build if the first tag is already in the registry (for content-hashed tags)
+    default: "false"
+  buildkit-host:
+    description: BuildKit address
+    default: tcp://buildkitd.buildkit.svc.cluster.local:1234
+outputs:
+  built:
+    description: "true if it built, false if skip-if-exists found the tag"
+    value: ${{ steps.build.outputs.built }}
+  ref:
+    description: Full reference of the first tag
+    value: ${{ steps.build.outputs.ref }}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        REGISTRY: ${{ inputs.registry }}
+        REG_USER: ${{ inputs.username }}
+        REG_PASSWORD: ${{ inputs.password }}
+      run: '"$GITHUB_ACTION_PATH/../scripts/harbor-login.sh"'
+    - shell: bash
+      env:
+        BUILDKIT_HOST: ${{ inputs.buildkit-host }}
+        BUILDER_NAME: ci
+      run: '"$GITHUB_ACTION_PATH/../scripts/setup-buildx.sh"'
+    - id: build
+      shell: bash
+      env:
+        REGISTRY: ${{ inputs.registry }}
+        IMAGE: ${{ inputs.image }}
+        TAGS: ${{ inputs.tags }}
+        CONTEXT: ${{ inputs.context }}
+        FILE: ${{ inputs.file }}
+        TARGET: ${{ inputs.target }}
+        PLATFORMS: ${{ inputs.platforms }}
+        BUILD_ARGS: ${{ inputs.build-args }}
+        PULL: ${{ inputs.pull }}
+        PUSH: ${{ inputs.push }}
+        OUTPUT: ${{ inputs.output }}
+        SKIP_IF_EXISTS: ${{ inputs.skip-if-exists }}
+        REG_USER: ${{ inputs.username }}
+        REG_PASSWORD: ${{ inputs.password }}
+      run: '"$GITHUB_ACTION_PATH/../scripts/buildkit-image.sh"'

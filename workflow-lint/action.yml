@@ -1,0 +1,27 @@
+name: workflow-lint
+description: >-
+  Check this repo's workflows and composite actions against the house rules
+  (SHA-pinned, allow-listed actions; no GitHub-hosted runners; container,
+  timeout and cargo caps on the homelab runners). See scripts/workflow_lint.py.
+inputs:
+  allow-owners:
+    description: Extra allow-listed action owners, space separated (actions and jaydh are always allowed)
+    default: ""
+  max-timeout:
+    description: Largest timeout-minutes a job may set
+    default: "120"
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        ALLOW: ${{ inputs.allow-owners }}
+        MAX_TIMEOUT: ${{ inputs.max-timeout }}
+      run: |
+        set -euo pipefail
+        if ! python3 -c 'import yaml' 2>/dev/null; then
+          apt-get update -qq && apt-get install -y -qq python3 python3-yaml >/dev/null
+        fi
+        args=(--max-timeout "$MAX_TIMEOUT")
+        for o in $ALLOW; do args+=(--allow-owner "$o"); done
+        python3 -I "$GITHUB_ACTION_PATH/../scripts/workflow_lint.py" "${args[@]}"
