@@ -43,7 +43,9 @@ jobs:
       - name: Script tests
         working-directory: loop
         run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          # The tests set their own HOME, so a global safe.directory isn't
+          # seen: make the checkout root's, like the job.
+          chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE"
           fail=0
           for t in scripts/test-*.sh tests/scripts/*.sh; do
             [ "$t" != scripts/test-sandbox.sh ] || continue
