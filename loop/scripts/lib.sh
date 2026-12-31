@@ -289,10 +289,10 @@ sandbox_session() {
     for d in registry git; do
       [ ! -d "$2/$d" ] || ln -s "$2/$d" "home/.cargo/$d"
     done
-    git config --global user.name "$LOOP_BOT"
-    git config --global user.email "$LOOP_BOT@users.noreply.github.com"
+    git config --global user.name "$3"
+    git config --global user.email "$3@users.noreply.github.com"
     git config --global --add safe.directory "*"
-  ' _ "$SANDBOX_DIR" "${CARGO_HOME:-/usr/local/cargo}" </dev/null || { log "could not reset the sandbox"; kill -TERM $$; exit 1; }
+  ' _ "$SANDBOX_DIR" "${CARGO_HOME:-/usr/local/cargo}" "$LOOP_BOT" </dev/null || { log "could not reset the sandbox"; kill -TERM $$; exit 1; }
 }
 
 # work <command...>: run it on the work tree.

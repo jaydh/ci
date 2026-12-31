@@ -273,7 +273,10 @@ fi
   cd "$TMP/repo" && . "$ROOT/scripts/lib.sh" 2>/dev/null && ! sandbox_ready 2>/dev/null
 )
 check "no SANDBOX_USER, no model" test $? = 0
+# The loop action (run.sh) sets up the sandbox and runs every role in it.
+check "run.sh sets up the sandbox" grep -q 'scripts/sandbox-setup.sh"$' "$ROOT/run.sh"
+check "run.sh runs the role as the sandbox's script user" grep -q 'SANDBOX_USER=sandbox .*scripts/\$ROLE.sh"' "$ROOT/run.sh"
 for w in agent product ops; do
-  check "$w.yml sets up the sandbox" grep -q 'SANDBOX_USER=sandbox scripts/' "$ROOT/.github/workflows/$w.yml"
+  check "$w.yml runs the $w loop" grep -qx "          role: $w" "$ROOT/.github/workflows/$w.yml"
 done
 exit $fail
