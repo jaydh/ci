@@ -8,6 +8,7 @@ SHA=de0fac2e4500dabe0009e67214ff5f5447ce83dd
 case_() { # name want(ok|bad) grep-for-in-output yaml
   local d="$tmp/$RANDOM$RANDOM"; mkdir -p "$d/.github/workflows"
   printf '%s\n' "$4" > "$d/.github/workflows/w.yml"
+  mkdir -p "$d/.github/actions/x" && printf 'runs: {using: composite, steps: []}\n' > "$d/.github/actions/x/action.yml"
   out=$(python3 -I "$LINT" --root "$d" 2>&1); rc=$?
   if { [ "$2" = ok ] && [ $rc -eq 0 ]; } || { [ "$2" = bad ] && [ $rc -ne 0 ] && grep -q -- "$3" <<<"$out"; }; then
     echo "ok: $1"
@@ -26,7 +27,7 @@ GOOD="jobs:
 case_ "pinned, contained, timed out" ok "" "$GOOD"
 case_ "tag pin rejected" bad "not pinned to a full commit SHA" "${GOOD/@$SHA/@v6}"
 case_ "unknown owner rejected" bad "not allow-listed" "${GOOD/actions\/checkout@/someone\/checkout@}"
-case_ "local action allowed" ok "" "${GOOD/actions\/checkout@$SHA/.\/.github\/actions\/x}"
+case_ "missing local action rejected" bad "no action.yml" "${GOOD/actions\/checkout@$SHA/.\/.github\/actions\/missing}"
 case_ "docker image needs a digest" bad "pinned by digest" "${GOOD/actions\/checkout@$SHA/docker:\/\/alpine:3}"
 case_ "docker image with digest" ok "" "${GOOD/actions\/checkout@$SHA/docker:\/\/alpine@sha256:$SHA$SHA}"
 case_ "hosted runner rejected" bad "GitHub-hosted" "${GOOD/arc-runner-set-k8s/ubuntu-latest}"
@@ -59,4 +60,5 @@ case_ "duplicate job key rejected" bad "duplicate key 'a'" "$GOOD
     steps:
       - run: echo again"
 case_ "invalid YAML reported" bad "w.yml" "jobs: [unclosed"
+case_ "existing local action allowed" ok "" "${GOOD/actions\/checkout@$SHA/.\/.github\/actions\/x}"
 exit $fail

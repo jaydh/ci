@@ -6,6 +6,7 @@ usage: workflow_lint.py [--root DIR] [--allow-owner OWNER ...] [--max-timeout N]
 Checks every .github/workflows/*.yml and every action.yml under
 .github/actions/ (and, with --actions-root, action.yml files anywhere):
 
+- every local `./` action exists;
 - every `uses:` of another repository is pinned to a full 40-character commit
   SHA (a tag can be moved), from an allow-listed owner; `docker://` images are
   pinned by digest; local `./` actions are fine;
@@ -75,6 +76,11 @@ def load(path, bad):
 def check_uses(where, uses, owners, bad):
     uses = str(uses).strip()
     if uses.startswith("./"):
+        # Resolved from the repository root; a missing one fails the job at runtime.
+        path = uses.split("@", 1)[0].rstrip("/")
+        if not any(os.path.isfile(os.path.join(path, f)) for f in ("action.yml", "action.yaml", "Dockerfile")) \
+                and not os.path.isfile(path):
+            bad.append(f"{where}: {uses}: no action.yml (or reusable workflow) at {path}")
         return
     if uses.startswith("docker://"):
         if "@sha256:" not in uses:
