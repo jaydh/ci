@@ -10,6 +10,7 @@ set -euo pipefail
 
 if ! docker buildx version >/dev/null 2>&1; then
   command -v apt-get >/dev/null || { echo "docker buildx is missing and this image has no apt-get" >&2; exit 1; }
+  # shellcheck source=/dev/null
   . /etc/os-release
   apt-get update -qq
   apt-get install -y -qq --no-install-recommends ca-certificates curl gnupg >/dev/null

@@ -6,7 +6,7 @@
 # KEY=VALUE per line), PULL, PUSH, OUTPUT, SKIP_IF_EXISTS, REG_USER,
 # REG_PASSWORD.
 set -euo pipefail
-mapfile -t tags < <(printf '%s\n' $TAGS | sed '/^$/d')
+read -r -d '' -a tags <<<"$TAGS" || true  # newline or space separated
 [ "${#tags[@]}" -gt 0 ] || { echo "at least one tag is required" >&2; exit 1; }
 ref() { printf '%s/%s:%s' "$REGISTRY" "$IMAGE" "$1"; }
 

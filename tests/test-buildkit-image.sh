@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # buildkit-image.sh and harbor-login.sh against stub docker and curl.
+# The check strings are single-quoted on purpose: check() evals them later.
+# shellcheck disable=SC2016
 set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
