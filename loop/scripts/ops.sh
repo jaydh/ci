@@ -122,7 +122,30 @@ sample_runs() {
 }
 
 # Filters for run_log.
-failed_tail() { sed 's/^[^Z]*Z //' | grep -vE 'hook/index|DeprecationWarning|^\s*$' | tail -30; }
+# failed_tail: per job, the last "== failure summary" block (scripts/ci-run.sh),
+# up to the next ##[ line and capped at 60 lines, since the always-run steps
+# after it (ci.yml's Diagnostics) fill the end of the log (#1224). A job without
+# one gets its last 30 lines. `gh run view` prefixes lines with job and step; a
+# job log from the API has neither.
+failed_tail() {
+  awk '
+    { sub(/\r$/, ""); job = "" }
+    match($0, /^[^\t]*\t[^\t]*\t[^ ]*[0-9]Z /) { job = substr($0, 1, index($0, "\t") - 1); $0 = substr($0, RLENGTH + 1) }
+    { sub(/^[^ ]*[0-9]Z /, "") }
+    !(job in seen) { seen[job] = 1; order[++jobs] = job }
+    $0 == "== failure summary" { found[job] = on[job] = 1; n[job] = 0; next }
+    /^##\[/ { on[job] = 0 }
+    /^[ \t]*$/ { next }
+    on[job] && n[job] < 60 { sum[job, ++n[job]] = substr($0, 1, 300) }
+    !/hook\/index|DeprecationWarning/ { last[job, total[job]++ % 30] = $0 }
+    END {
+      for (j = 1; j <= jobs; j++) {
+        job = order[j]
+        if (found[job]) for (i = 1; i <= n[job]; i++) print sum[job, i]
+        else for (i = total[job] > 30 ? total[job] - 30 : 0; i < total[job]; i++) print last[job, i % 30]
+      }
+    }'
+}
 # Whether run_log output is worth a place in the sample: it has agent lines, or a
 # fetch failed. A per-job 404 only means that job has no log.
 useful_log() {

@@ -18,6 +18,7 @@ jq -nc 'def r($id; $w; $c): {databaseId: $id, workflowName: $w, conclusion: $c, 
   + [r(1; "Agent"; "cancelled"), r(300; "Product"; "cancelled"), r(2; "Product"; "cancelled"),
      r(301; "Product"; "cancelled"), r(3; "Agent"; "success"),
      r(4; "CI"; "failure"), r(5; "Product"; "timed_out"),
+     r(203; "CI"; "failure"), r(204; "CI"; "failure"),
      r(200; "CI"; "failure"), r(201; "CI"; "failure"), r(202; "CI"; "failure")]
   + [range(6; 20) | r(.; "Agent"; "success")]' > "$tmp/runs.json"
 cat > "$tmp/bin/gh" <<'S'
@@ -33,6 +34,24 @@ case "$args" in
       ""|completed) cat "$STUB_RUNS" ;;
       *) jq --arg s "$status" '[.[] | select(.conclusion == $s)]' "$STUB_RUNS" ;;
     esac | jq -r "$filter" ;;
+  # 203: the job log has a failure summary, then long Diagnostics output.
+  # 204: the run log has two jobs, only the first with a summary.
+  "run view 203 "*"--json jobs"*)
+    echo '{"jobs":[{"databaseId":1203,"name":"check","conclusion":"failure","steps":[]}]}' | jq -r "$filter" ;;
+  "run view 203 "*"--log-failed"*) ;;
+  "api repos/r/actions/jobs/1203/logs"*)
+    t=2026-01-01T00:00:00Z
+    printf '%s %s\r\n' "$t" '== failure summary' "$t" 'stale block' "$t" '##[group]next' \
+      "$t" 'test noise' "$t" '== failure summary' "$t" '    net::flaky_join' \
+      "$t" "thread 'net::flaky_join' panicked at src/net.rs:1:1:"
+    for i in $(seq 70); do echo "$t summary line $i"; done
+    echo "$t ##[error]Process completed with exit code 1."
+    for i in $(seq 40); do echo "$t diagnostics line $i"; done ;;
+  "run view 204 "*"--log-failed"*)
+    t=2026-01-01T00:00:00Z
+    printf 'test (a)\ttest\t%s %s\n' "$t" '== failure summary' "$t" 'test store::put FAILED' \
+      "$t" '##[error]Process completed with exit code 1.' "$t" 'diagnostics noise'
+    for i in $(seq 40); do printf 'e2e\trun\t%s e2e line %s\n' "$t" "$i"; done ;;
   # 200: per-job log works. 201: log fetch errors. 202: job log is empty.
   "run view 20"[012]" "*"--json jobs"*)
     id=${args#run view }; id=${id%% *}
@@ -70,7 +89,8 @@ echo "source $here/job-logs.sh" > "$tmp/collect.sh"
 for fn in health_runs sample_runs useful_log run_log collect; do
   sed -n "/^$fn() {/,/^}/p" "$here/ops.sh"
 done >> "$tmp/collect.sh"
-grep -E '^(failed_tail|job_tail|agent_lines)\(\)' "$here/ops.sh" >> "$tmp/collect.sh"
+sed -n '/^failed_tail() {/,/^}/p' "$here/ops.sh" >> "$tmp/collect.sh"
+grep -E '^(job_tail|agent_lines)\(\)' "$here/ops.sh" >> "$tmp/collect.sh"
 sed -i "s#\$(dirname \"\$0\")/ops-health.sh#$here/ops-health.sh#" "$tmp/collect.sh"
 report=$(
   export PATH="$tmp/bin:$PATH" STUB_RUNS="$tmp/runs.json"
@@ -92,6 +112,17 @@ failed=$(sed -n '/^## Failed runs/,/^## Agent\/product\/ops log lines/p' <<<"$re
 grep -qF '(no matching log lines)' <<<"$failed" || fail "empty log not explained: $failed"
 grep -qF 'job build: failure; steps: cargo test (failure)' <<<"$failed" || fail "no failed step: $failed"
 block() { sed -n "/^### run $1\$/,/^### run $2\$/p" <<<"$failed"; }
+b=$(block 203 204)
+grep -qxF '    net::flaky_join' <<<"$b" || fail "failing test hidden: $b"
+grep -qF "panicked at src/net.rs" <<<"$b" || fail "panic hidden: $b"
+grep -qE 'diagnostics line|stale block|test noise|##\[' <<<"$b" && fail "more than the last summary shown: $b"
+grep -qx 'summary line 58' <<<"$b" || fail "summary cut short: $b"
+grep -qx 'summary line 59' <<<"$b" && fail "summary not capped: $b"
+b=$(block 204 200)
+grep -qx 'test store::put FAILED' <<<"$b" || fail "first job's summary hidden: $b"
+grep -qF 'diagnostics noise' <<<"$b" && fail "output after the summary shown: $b"
+grep -qx 'e2e line 11' <<<"$b" || fail "job without a summary has no tail: $b"
+grep -qx 'e2e line 10' <<<"$b" && fail "tail longer than 30: $b"
 b=$(block 200 201)
 grep -qx 'test keys::roundtrip FAILED' <<<"$b" || fail "per-job log not used: $b"
 grep -qE 'git config cleanup|no matching log lines' <<<"$b" && fail "cleanup or empty marker shown: $b"
