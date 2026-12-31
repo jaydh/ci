@@ -1,0 +1,20 @@
+# PRs that change these paths merge only after the human adds the
+# `human:approved` label, once CI and the automated review have passed;
+# commits pushed after that need a new approval (scripts/product.sh,
+# human_hold). Crypto code, plus the files that enforce the gate (so a PR
+# can't remove it unreviewed). Same glob syntax as protected-paths.
+# Recovery (crates/circle-node/src/recovery.rs) was dropped on 2026-12-30, the
+# human's call: ~9 recovery PRs a day stalled the pipeline. It still gets the
+# strict review (protected-paths); the human reviews it in batches instead.
+crates/circle-core/src/keys.rs
+crates/circle-core/src/seal.rs
+crates/circle-core/src/shamir.rs
+crates/circle-core/src/merkle.rs
+crates/circle-core/src/erasure.rs
+crates/circle-core/src/cert.rs
+.github/human-review-paths
+.github/workflows/product.yml
+scripts/product.sh
+scripts/protected.py
+scripts/lib.sh
+scripts/sandbox-setup.sh

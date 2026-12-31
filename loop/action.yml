@@ -1,0 +1,45 @@
+name: loop
+description: >-
+  Run one step of the autonomous loops (builder, product/review or ops) on the
+  repository checked out at main, with this action's pinned copy of the loop
+  scripts and the repo's .github/loop/config.sh. Run jaydh/ci/loop-setup first.
+  Pass the loop's settings and secrets (GH_TOKEN, CI_TOKEN,
+  CLAUDE_CODE_OAUTH_TOKEN, AGENT_*, PRODUCT_*, OPS_*, OLLAMA_*) as this step's env.
+inputs:
+  role:
+    description: agent, product or ops
+    required: true
+  logs-name:
+    description: Artifact name for .agent-logs/ (empty to skip the upload)
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Token can push
+      if: inputs.role == 'agent'
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/token-check.sh"'
+    - name: Run the ${{ inputs.role }} loop
+      shell: bash
+      env:
+        ROLE: ${{ inputs.role }}
+      run: '"$GITHUB_ACTION_PATH/run.sh"'
+    # Tells an OOM kill (non-zero oom_kill) apart from other exit 137s (#1132).
+    - name: Memory peak and OOM events
+      if: always()
+      shell: bash
+      run: grep -H . /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.events || true
+    # Model runs that fail say why only in their logs; show the tails here.
+    - name: Model log tails
+      if: always()
+      shell: bash
+      run: for f in .agent-logs/*.log; do [ -f "$f" ] || continue; echo "== $f"; tail -n 20 "$f"; done
+    - name: Upload logs
+      if: always() && inputs.logs-name != ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.logs-name }}
+        path: .agent-logs/
+        if-no-files-found: ignore
+        # A dot-directory: without this, upload-artifact skips all of it.
+        include-hidden-files: true

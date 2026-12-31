@@ -1,0 +1,24 @@
+name: loop-setup
+description: >-
+  Tools for the agent loops (jaydh/ci/loop), in a rust:*-trixie job container:
+  gh, jq, python3, sudo, a "stable" Rust toolchain, the unprivileged agent user
+  and a root-owned Claude Code.
+inputs:
+  rust-targets:
+    description: Extra Rust targets, comma separated (e.g. wasm32-unknown-unknown)
+    default: ""
+  rust-components:
+    description: Rust components, comma separated
+    default: rustfmt,clippy
+  packages:
+    description: Extra apt packages, space separated
+    default: ""
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+        RUST_TARGETS: ${{ inputs.rust-targets }}
+        RUST_COMPONENTS: ${{ inputs.rust-components }}
+      run: '"$GITHUB_ACTION_PATH/../loop/setup.sh"'

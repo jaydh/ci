@@ -1,0 +1,17 @@
+# Changes to these paths get a strict review from the product loop and the
+# are called out in the daily digest.
+# Shell globs, matched against repo-relative paths (** crosses directories).
+crates/circle-core/src/keys.rs
+crates/circle-core/src/seal.rs
+crates/circle-core/src/shamir.rs
+crates/circle-core/src/merkle.rs
+crates/circle-core/src/erasure.rs
+crates/circle-core/src/proto.rs
+crates/circle-node/src/net.rs
+crates/circle-node/src/net/**
+crates/circle-node/src/recovery.rs
+.github/**
+scripts/**
+CLAUDE.md
+Cargo.lock
+**/Cargo.toml
