@@ -53,13 +53,13 @@ check "password not in curl argv" '! grep -q "p@ss" "$CALLS.curl" && grep -q "p@
 SKIP=true TAGS="missing" run
 check "missing tag builds" 'grep -q "^build" "$CALLS" && grep -qx built=true "$GITHUB_OUTPUT"'
 
-: > "$CALLS.curl"; : > "$CALLS.curlstdin"; USER_= PASS_= SKIP=true TAGS="exists" run
+: > "$CALLS.curl"; : > "$CALLS.curlstdin"; USER_='' PASS_='' SKIP=true TAGS="exists" run
 check "no credentials: anonymous token for the existence check" 'grep -q "Bearer anon-token" "$CALLS.curlstdin" && ! grep -q "^user" "$CALLS.curlstdin" && grep -qx built=false "$GITHUB_OUTPUT"'
-: > "$CALLS.curlstdin"; USER_= PASS_= SKIP=true TAGS="missing" PUSH=false run
+: > "$CALLS.curlstdin"; USER_='' PASS_='' SKIP=true TAGS="missing" PUSH=false run
 check "no credentials: missing tag builds" 'grep -q "^build" "$CALLS" && grep -qx built=true "$GITHUB_OUTPUT"'
-USER_= PASS_= run; rc=$?
+USER_='' PASS_='' run; rc=$?
 check "no credentials: refuses to push" '[ "$rc" != 0 ] && ! grep -q -- "--push" "$CALLS"'
-USER_= PASS_= PUSH=false run; rc=$?
+USER_='' PASS_='' PUSH=false run; rc=$?
 check "no credentials: builds without pushing" '[ "$rc" = 0 ] && grep -q "^build" "$CALLS"'
 
 # harbor-login.sh
