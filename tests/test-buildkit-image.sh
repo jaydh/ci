@@ -14,7 +14,15 @@ S
 cat > "$tmp/bin/curl" <<'S'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$CALLS.curl"
-cat > "$CALLS.curlstdin"
+stdin=""; case " $* " in *" -K - "*) stdin=$(cat); printf '%s\n' "$stdin" >> "$CALLS.curlstdin" ;; esac
+case "$*" in
+  *service/token*) echo '{"token":"anon-token"}'; exit 0 ;;
+esac
+# Neither basic auth nor a bearer token: a Bearer challenge.
+if [ -z "$stdin" ]; then
+  printf 'HTTP/1.1 401 Unauthorized\r\nWww-Authenticate: Bearer realm="https://reg.example/service/token",service="reg",scope="repository:library/app:pull"\r\n\r\n'
+  exit 0
+fi
 case "$*" in *manifests/exists*) exit 0 ;; *) exit 22 ;; esac
 S
 chmod +x "$tmp/bin"/*
@@ -25,7 +33,7 @@ run() {
   : > "$CALLS"; : > "$GITHUB_OUTPUT"
   env REGISTRY=reg.example IMAGE=library/app TAGS="${TAGS:-1.0 latest}" CONTEXT=. FILE="${FILE:-}" TARGET="${TARGET:-}" \
     PLATFORMS=linux/amd64 BUILD_ARGS="${BUILD_ARGS:-}" PULL="${PULL:-false}" PUSH="${PUSH:-true}" OUTPUT="${OUTPUT:-}" \
-    SKIP_IF_EXISTS="${SKIP:-false}" REG_USER=u REG_PASSWORD='p@ss w"rd' "$ROOT/scripts/buildkit-image.sh" >/dev/null 2>&1
+    SKIP_IF_EXISTS="${SKIP:-false}" REG_USER="${USER_-u}" REG_PASSWORD="${PASS_-p@ss w\"rd}" "$ROOT/scripts/buildkit-image.sh" >/dev/null 2>&1
 }
 export GITHUB_OUTPUT="$tmp/out"
 
@@ -44,6 +52,15 @@ check "existing tag skips the build" '! grep -q "^build" "$CALLS" && grep -qx bu
 check "password not in curl argv" '! grep -q "p@ss" "$CALLS.curl" && grep -q "p@ss" "$CALLS.curlstdin"'
 SKIP=true TAGS="missing" run
 check "missing tag builds" 'grep -q "^build" "$CALLS" && grep -qx built=true "$GITHUB_OUTPUT"'
+
+: > "$CALLS.curl"; : > "$CALLS.curlstdin"; USER_= PASS_= SKIP=true TAGS="exists" run
+check "no credentials: anonymous token for the existence check" 'grep -q "Bearer anon-token" "$CALLS.curlstdin" && ! grep -q "^user" "$CALLS.curlstdin" && grep -qx built=false "$GITHUB_OUTPUT"'
+: > "$CALLS.curlstdin"; USER_= PASS_= SKIP=true TAGS="missing" PUSH=false run
+check "no credentials: missing tag builds" 'grep -q "^build" "$CALLS" && grep -qx built=true "$GITHUB_OUTPUT"'
+USER_= PASS_= run; rc=$?
+check "no credentials: refuses to push" '[ "$rc" != 0 ] && ! grep -q -- "--push" "$CALLS"'
+USER_= PASS_= PUSH=false run; rc=$?
+check "no credentials: builds without pushing" '[ "$rc" = 0 ] && grep -q "^build" "$CALLS"'
 
 # harbor-login.sh
 : > "$tmp/env"

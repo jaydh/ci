@@ -59,7 +59,10 @@ outputs:
 runs:
   using: composite
   steps:
-    - shell: bash
+    # No credentials (e.g. a Dependabot PR, which gets no Actions secrets):
+    # skip the login; buildkit-image.sh fails only if it must push.
+    - if: inputs.username != '' && inputs.password != ''
+      shell: bash
       env:
         REGISTRY: ${{ inputs.registry }}
         REG_USER: ${{ inputs.username }}
