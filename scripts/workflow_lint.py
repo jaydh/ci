@@ -17,7 +17,9 @@ Checks every .github/workflows/*.yml and every action.yml under
 - jobs that run cargo cap CARGO_BUILD_JOBS and RUST_TEST_THREADS at 1-4
   (uncapped, cargo starts a rustc per core and the shared node OOM-kills jobs);
 - nothing runs `docker version`, which fails without a daemon (the remote
-  BuildKit setup has none); use `docker --version`.
+  BuildKit setup has none); use `docker --version`;
+- no mapping repeats a key: YAML loaders keep the last silently, but GitHub
+  rejects the whole file ("workflow file issue") and runs nothing.
 
 Exits 1 and prints one line per problem if any rule is broken.
 """
@@ -38,6 +40,36 @@ MAX_CARGO_PARALLELISM = 4
 # model runs cargo.
 RUNS_CARGO = re.compile(r"(?<![\w/.-])cargo[ \t]+[+\-a-z]|scripts/(agent|product|ops)\.sh")
 DOCKER_VERSION = re.compile(r"^\s*docker version\b", re.M)
+
+
+class UniqueKeyLoader(yaml.SafeLoader):
+    """SafeLoader that raises on a key repeated within one mapping."""
+
+
+def _construct_mapping(loader, node, deep=False):
+    seen = set()
+    for key_node, _ in node.value:
+        key = loader.construct_object(key_node, deep=deep)
+        if key in seen:
+            raise yaml.constructor.ConstructorError(
+                None, None, f"duplicate key {key!r} (line {key_node.start_mark.line + 1})", key_node.start_mark)
+        seen.add(key)
+    return loader.construct_mapping(node, deep)
+
+
+UniqueKeyLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _construct_mapping)
+
+
+def load(path, bad):
+    with open(path) as f:
+        try:
+            return yaml.load(f, Loader=UniqueKeyLoader) or {}
+        except yaml.YAMLError as e:
+            problem = getattr(e, "problem", None) or str(e)
+            mark = getattr(e, "problem_mark", None)
+            where = f" (line {mark.line + 1})" if mark is not None and "line" not in problem else ""
+            bad.append(f"{path}: invalid workflow YAML: {problem}{where}")
+            return {}
 
 
 def check_uses(where, uses, owners, bad):
@@ -124,14 +156,12 @@ def main(argv=None):
     bad = []
     files = sorted(glob.glob(".github/workflows/*.yml") + glob.glob(".github/workflows/*.yaml"))
     for path in files:
-        with open(path) as f:
-            lint_workflow(path, yaml.safe_load(f) or {}, owners, a.max_timeout, bad)
+        lint_workflow(path, load(path, bad), owners, a.max_timeout, bad)
     actions = glob.glob(".github/actions/*/action.y*ml")
     if a.actions_root:
         actions += [p for p in glob.glob("**/action.y*ml", recursive=True) if not p.startswith(".github/")]
     for path in sorted(set(actions)):
-        with open(path) as f:
-            act = yaml.safe_load(f) or {}
+        act = load(path, bad)
         lint_steps(path, (act.get("runs") or {}).get("steps"), owners, bad)
     for line in bad:
         print(line, file=sys.stderr)

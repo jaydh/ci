@@ -51,4 +51,12 @@ case_ "reusable workflow call must be pinned" bad "not pinned" "jobs:
 case_ "pinned reusable workflow call" ok "" "jobs:
   a:
     uses: jaydh/ci/.github/workflows/x.yml@$SHA"
+case_ "duplicate job key rejected" bad "duplicate key 'a'" "$GOOD
+  a:
+    runs-on: arc-runner-set-k8s
+    container: debian:trixie
+    timeout-minutes: 10
+    steps:
+      - run: echo again"
+case_ "invalid YAML reported" bad "w.yml" "jobs: [unclosed"
 exit $fail
